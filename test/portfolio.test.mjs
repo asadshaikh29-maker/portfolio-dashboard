@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildPortfolio, OZ_IN_GRAMS } from '../lib/portfolio.js';
-import { onRequestGet } from '../functions/api/portfolio.js';
+import { onRequestGet } from '../lib/api.js';
 
 const tabs = JSON.parse(readFileSync(new URL('../dev/sample-tabs.json', import.meta.url)));
 delete tabs._note;
@@ -62,7 +62,7 @@ async function setupAccess() {
   };
   return { jwk, sign };
 }
-const env = { ACCESS_TEAM_DOMAIN: 'team.cloudflareaccess.com', ACCESS_AUD: 'previewaud, aud123', ALLOWED_EMAILS: 'me@example.com', SHEET_API_URL: 'https://script.google.com/macros/s/x/exec', SHEET_API_TOKEN: 'secret' };
+const env = { TEAM_DOMAIN: 'https://team.cloudflareaccess.com', POLICY_AUD: 'previewaud, aud123', ALLOWED_EMAILS: 'me@example.com', SHEET_API_URL: 'https://script.google.com/macros/s/x/exec', SHEET_API_TOKEN: 'secret' };
 
 function fakeFetch(jwk, calls) {
   return async (url) => {

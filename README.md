@@ -1,6 +1,6 @@
 # Portfolio dashboard
 
-A private, single-user portfolio dashboard. It runs on Cloudflare Pages (free plan)
+A private, single-user portfolio dashboard. It runs on Cloudflare Workers with static assets (free plan)
 behind Cloudflare Access, and reads live figures from a Google Sheet. It uses no AI
 or paid APIs when it runs, and **this repository contains no portfolio figures**:
 they live only in the Google Sheet.
@@ -8,9 +8,9 @@ they live only in the Google Sheet.
 ## How it fits together
 
 ```
-Browser ──(Cloudflare Access login)──► Cloudflare Pages
+Browser ──(Cloudflare Access login)──► Cloudflare Worker (src/worker.js)
                                          ├─ public/            static page, charts (d3)
-                                         └─ functions/api/portfolio.js
+                                         └─ /api/portfolio  →  lib/api.js
                                                │ 1. checks the Access sign-in token
                                                │ 2. calls the Apps Script with a secret token
                                                ▼
@@ -37,16 +37,17 @@ Browser ──(Cloudflare Access login)──► Cloudflare Pages
 
 ## Cloudflare settings
 
-Build: framework preset **None**, build command empty, output directory `public`.
+The Worker is configured by `wrangler.jsonc` (its `name` must match the Worker's name
+in the dashboard). Builds run `npx wrangler deploy` on each push to `main`.
 
-Variables and secrets (Settings → Variables and secrets, Production):
+Variables and secrets (Worker → Settings → Variables and secrets):
 
 | Name | Type | Value |
 |------|------|-------|
 | `SHEET_API_URL` | Text | Apps Script web app URL ending in `/exec` |
 | `SHEET_API_TOKEN` | Secret | Token printed by `setup()` in the Apps Script |
-| `ACCESS_TEAM_DOMAIN` | Text | `<team>.cloudflareaccess.com` |
-| `ACCESS_AUD` | Text | Application Audience (AUD) tag(s) of the Access application(s), comma-separated |
+| `TEAM_DOMAIN` | Text | `https://<team>.cloudflareaccess.com` |
+| `POLICY_AUD` | Text | Application Audience (AUD) tag(s) of the Access application(s), comma-separated |
 | `ALLOWED_EMAILS` | Text | Your email (optional extra check) |
 
 ## Developing

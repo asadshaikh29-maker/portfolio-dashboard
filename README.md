@@ -46,7 +46,7 @@ Variables and secrets (Settings → Variables and secrets, Production):
 | `SHEET_API_URL` | Text | Apps Script web app URL ending in `/exec` |
 | `SHEET_API_TOKEN` | Secret | Token printed by `setup()` in the Apps Script |
 | `ACCESS_TEAM_DOMAIN` | Text | `<team>.cloudflareaccess.com` |
-| `ACCESS_AUD` | Text | Application Audience (AUD) tag of the Access application |
+| `ACCESS_AUD` | Text | Application Audience (AUD) tag(s) of the Access application(s), comma-separated |
 | `ALLOWED_EMAILS` | Text | Your email (optional extra check) |
 
 ## Developing

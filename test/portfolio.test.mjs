@@ -62,7 +62,7 @@ async function setupAccess() {
   };
   return { jwk, sign };
 }
-const env = { ACCESS_TEAM_DOMAIN: 'team.cloudflareaccess.com', ACCESS_AUD: 'aud123', ALLOWED_EMAILS: 'me@example.com', SHEET_API_URL: 'https://script.google.com/macros/s/x/exec', SHEET_API_TOKEN: 'secret' };
+const env = { ACCESS_TEAM_DOMAIN: 'team.cloudflareaccess.com', ACCESS_AUD: 'previewaud, aud123', ALLOWED_EMAILS: 'me@example.com', SHEET_API_URL: 'https://script.google.com/macros/s/x/exec', SHEET_API_TOKEN: 'secret' };
 
 function fakeFetch(jwk, calls) {
   return async (url) => {

@@ -5,7 +5,7 @@
 //   SHEET_API_URL       the Apps Script web app URL (ends in /exec)
 //   SHEET_API_TOKEN     the token setup() printed (add it as a Secret)
 //   ACCESS_TEAM_DOMAIN  e.g. yourteam.cloudflareaccess.com
-//   ACCESS_AUD          the Application Audience (AUD) tag of your Access app
+//   ACCESS_AUD          the Application Audience (AUD) tag(s) of your Access app(s), comma-separated
 //   ALLOWED_EMAILS      optional, comma-separated, e.g. you@gmail.com
 
 import { verifyAccess } from '../../lib/access.js';

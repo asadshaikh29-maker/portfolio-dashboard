@@ -3,11 +3,11 @@
 import { onRequestGet } from '../lib/api.js';
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname === '/api/portfolio') {
       if (request.method !== 'GET') return new Response('Method not allowed', { status: 405 });
-      return onRequestGet({ request, env });
+      return onRequestGet({ request, env, ctx });
     }
     return env.ASSETS.fetch(request);
   },

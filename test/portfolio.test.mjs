@@ -115,3 +115,15 @@ test('endpoint: refuses when Access is not configured', async () => {
   const res = await onRequestGet({ request: new Request('https://x/api/portfolio'), env: { SHEET_API_URL: 'a', SHEET_API_TOKEN: 'b' } }, async () => { throw new Error('no fetch'); });
   assert.equal(res.status, 401);
 });
+
+test('endpoint: Worker-level Access (ctx.access) with allow-list', async () => {
+  const base = { ALLOWED_EMAILS: 'me@example.com', SHEET_API_URL: env.SHEET_API_URL, SHEET_API_TOKEN: 'secret' };
+  const mk = (email) => ({ access: { aud: 'x', getIdentity: async () => ({ email }) } });
+  const calls = [];
+  let res = await onRequestGet({ request: new Request('https://x/api/portfolio'), env: base, ctx: mk('Me@Example.com') }, fakeFetch({}, calls));
+  assert.equal(res.status, 200);
+  res = await onRequestGet({ request: new Request('https://x/api/portfolio'), env: base, ctx: mk('other@example.com') }, fakeFetch({}, []));
+  assert.equal(res.status, 401);
+  res = await onRequestGet({ request: new Request('https://x/api/portfolio'), env: { ...base, ALLOWED_EMAILS: '' }, ctx: mk('me@example.com') }, fakeFetch({}, []));
+  assert.equal(res.status, 401);
+});

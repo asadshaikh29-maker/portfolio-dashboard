@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { buildPortfolio, OZ_IN_GRAMS } from '../lib/portfolio.js';
+import { onRequestGet } from '../functions/api/portfolio.js';
+
+const tabs = JSON.parse(readFileSync(new URL('../dev/sample-tabs.json', import.meta.url)));
+delete tabs._note;
+const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, `${a} != ${b}`);
+
+test('values holdings in GBP, converting USD and GBX, skipping FX rows', () => {
+  const p = buildPortfolio(tabs, { goldGbpPerGram: 100, goldSource: 'test' });
+  const t = Object.fromEntries(p.holdings.map((h) => [h.ticker, h]));
+  assert.deepEqual(Object.keys(t).sort(), ['AAA', 'BBB', 'CASH', 'CCC', 'GOLD']);
+  close(t.AAA.value, 1250);
+  close(t.BBB.priceGBP, 100 / 1.28); // Price (GBP) was #N/A, so derived from USD price
+  close(t.GOLD.value, 1000);
+  close(t.CCC.gain, 351.5 - 500);
+  assert.equal(t.AAA.type, 'ETF');
+  const total = 1250 + 1000 / 1.28 + 351.5 + 1000 + 20;
+  close(p.summary.value, total);
+  close(p.summary.cost, 2920);
+  close(p.holdings.reduce((s, h) => s + h.weight, 0), 1);
+  close(p.summary.realised, 110.25);
+  close(p.summary.dividends, 7.1);
+  assert.equal(p.divMonthly.length, 6);
+  assert.equal(p.divMonthly[1].amount, 0);
+  assert.equal(p.meta.goldSource, 'test');
+});
+
+test('uses XAU/GBP from the sheet when it has a price', () => {
+  const t2 = structuredClone(tabs);
+  t2.Holdings[8][6] = 3110.34768;
+  const p = buildPortfolio(t2, { goldGbpPerGram: 1 });
+  close(p.holdings.find((h) => h.ticker === 'GOLD').priceGBP, 3110.34768 / OZ_IN_GRAMS);
+  assert.match(p.meta.goldSource, /Google Finance/);
+});
+
+test('without a gold price, gold is left out of value and cost', () => {
+  const p = buildPortfolio(tabs);
+  assert.deepEqual(p.meta.missingPrices, ['GOLD']);
+  close(p.summary.cost, 2320);
+});
+
+test('works with only the holdings tab', () => {
+  const p = buildPortfolio({ Untitled: tabs.Holdings });
+  assert.equal(p.summary.realised, null);
+  assert.equal(p.summary.dividends, null);
+  assert.equal(p.holdings.find((h) => h.ticker === 'AAA').type, 'Other');
+});
+
+// ---- endpoint with a real signed Access token ----
+const b64url = (buf) => Buffer.from(buf).toString('base64url');
+async function setupAccess() {
+  const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
+  const jwk = { ...(await crypto.subtle.exportKey('jwk', kp.publicKey)), kid: 'k1' };
+  const sign = async (payload) => {
+    const h = b64url(JSON.stringify({ alg: 'RS256', kid: 'k1', typ: 'JWT' }));
+    const p = b64url(JSON.stringify(payload));
+    const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', kp.privateKey, new TextEncoder().encode(`${h}.${p}`));
+    return `${h}.${p}.${b64url(sig)}`;
+  };
+  return { jwk, sign };
+}
+const env = { ACCESS_TEAM_DOMAIN: 'team.cloudflareaccess.com', ACCESS_AUD: 'aud123', ALLOWED_EMAILS: 'me@example.com', SHEET_API_URL: 'https://script.google.com/macros/s/x/exec', SHEET_API_TOKEN: 'secret' };
+
+function fakeFetch(jwk, calls) {
+  return async (url) => {
+    calls.push(String(url));
+    if (String(url).includes('/cdn-cgi/access/certs')) return Response.json({ keys: [jwk] });
+    if (String(url).startsWith(env.SHEET_API_URL)) {
+      return new URL(url).searchParams.get('token') === 'secret' ? Response.json({ updatedAt: '2026-01-01T00:00:00Z', tabs }) : Response.json({ error: 'unauthorised' });
+    }
+    if (String(url).startsWith('https://xaus.com/')) return Response.json({ xau: { price: 100, currency: 'GBP', unit: 'gram' } });
+    return new Response('nope', { status: 404 });
+  };
+}
+
+test('endpoint: valid Access token gets data, with gold fallback', async () => {
+  const { jwk, sign } = await setupAccess();
+  const now = Math.floor(Date.now() / 1000);
+  const token = await sign({ iss: 'https://team.cloudflareaccess.com', aud: ['aud123'], email: 'me@example.com', exp: now + 600, nbf: now - 10 });
+  const calls = [];
+  const res = await onRequestGet({ request: new Request('https://x.pages.dev/api/portfolio', { headers: { 'Cf-Access-Jwt-Assertion': token } }), env }, fakeFetch(jwk, calls));
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  close(body.holdings.find((h) => h.ticker === 'GOLD').value, 1000);
+  assert.ok(calls.some((c) => c.startsWith('https://xaus.com/')));
+  assert.equal(res.headers.get('Cache-Control'), 'private, no-store');
+});
+
+test('endpoint: rejects missing, wrong-audience, expired, wrong-email and forged tokens', async () => {
+  const { jwk, sign } = await setupAccess();
+  const other = await setupAccess();
+  const now = Math.floor(Date.now() / 1000);
+  const good = { iss: 'https://team.cloudflareaccess.com', aud: ['aud123'], email: 'me@example.com', exp: now + 600 };
+  const cases = [
+    null,
+    await sign({ ...good, aud: ['other'] }),
+    await sign({ ...good, exp: now - 5 }),
+    await sign({ ...good, email: 'someone@else.com' }),
+    await sign({ ...good, iss: 'https://evil.cloudflareaccess.com' }),
+    await other.sign(good), // signed by a key Access doesn't publish
+  ];
+  for (const tok of cases) {
+    const headers = tok ? { 'Cf-Access-Jwt-Assertion': tok } : {};
+    const calls = [];
+    const res = await onRequestGet({ request: new Request('https://x.pages.dev/api/portfolio', { headers }), env }, fakeFetch(jwk, calls));
+    assert.equal(res.status, 401);
+    assert.ok(!calls.some((c) => c.startsWith(env.SHEET_API_URL)), 'sheet must not be read');
+  }
+});
+
+test('endpoint: refuses when Access is not configured', async () => {
+  const res = await onRequestGet({ request: new Request('https://x/api/portfolio'), env: { SHEET_API_URL: 'a', SHEET_API_TOKEN: 'b' } }, async () => { throw new Error('no fetch'); });
+  assert.equal(res.status, 401);
+});

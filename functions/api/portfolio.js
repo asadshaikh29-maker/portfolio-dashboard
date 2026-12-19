@@ -1,0 +1,69 @@
+// GET /api/portfolio — reads your Google Sheet on the server and returns the
+// dashboard's numbers. Runs on Cloudflare's free Pages Functions plan.
+//
+// Settings (Cloudflare Pages > Settings > Variables and secrets):
+//   SHEET_API_URL       the Apps Script web app URL (ends in /exec)
+//   SHEET_API_TOKEN     the token setup() printed (add it as a Secret)
+//   ACCESS_TEAM_DOMAIN  e.g. yourteam.cloudflareaccess.com
+//   ACCESS_AUD          the Application Audience (AUD) tag of your Access app
+//   ALLOWED_EMAILS      optional, comma-separated, e.g. you@gmail.com
+
+import { verifyAccess } from '../../lib/access.js';
+import { buildPortfolio } from '../../lib/portfolio.js';
+
+const json = (body, status = 200) => new Response(JSON.stringify(body), {
+  status,
+  headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' },
+});
+
+async function goldFallback(fetchImpl) {
+  // Free, keyless indicative spot price (https://xaus.com/api), used only when
+  // the sheet's XAU/GBP cell has no price. Cached at the edge for 5 minutes.
+  try {
+    const res = await fetchImpl('https://xaus.com/api/v1/spot?currency=GBP&unit=gram&compact=1', { cf: { cacheTtl: 300, cacheEverything: true } });
+    if (!res.ok) return null;
+    const body = await res.json();
+    const price = Number(body?.xau?.price);
+    if (!Number.isFinite(price) || price <= 0 || String(body?.xau?.currency).toUpperCase() !== 'GBP') return null;
+    return { goldGbpPerGram: price, goldSource: 'XAUS spot price (xaus.com)' };
+  } catch {
+    return null;
+  }
+}
+
+export async function onRequestGet({ request, env }, fetchImpl = fetch) {
+  try {
+    await verifyAccess(request, env, fetchImpl);
+  } catch (e) {
+    return json({ error: 'Sign in required.', detail: e.message }, 401);
+  }
+
+  if (!env.SHEET_API_URL || !env.SHEET_API_TOKEN) {
+    return json({ error: 'The site is not connected to your sheet yet (SHEET_API_URL and SHEET_API_TOKEN).' }, 500);
+  }
+
+  let tabs, updatedAt;
+  try {
+    const url = new URL(env.SHEET_API_URL);
+    url.searchParams.set('token', env.SHEET_API_TOKEN);
+    const res = await fetchImpl(url.toString(), { redirect: 'follow' });
+    if (!res.ok) throw new Error(`Google returned ${res.status}`);
+    const body = await res.json();
+    if (body.error) throw new Error(body.error === 'unauthorised' ? 'The sheet rejected the token.' : body.error);
+    tabs = body.tabs || {};
+    updatedAt = body.updatedAt || new Date().toISOString();
+  } catch (e) {
+    return json({ error: 'Could not read your sheet.', detail: e.message }, 502);
+  }
+
+  try {
+    let portfolio = buildPortfolio(tabs);
+    if (portfolio.holdings.some((h) => h.ticker.toUpperCase() === 'GOLD' && h.value === null)) {
+      const gold = await goldFallback(fetchImpl);
+      if (gold) portfolio = buildPortfolio(tabs, gold);
+    }
+    return json({ ...portfolio, updatedAt });
+  } catch (e) {
+    return json({ error: 'Your sheet is not in the expected layout.', detail: e.message }, 500);
+  }
+}

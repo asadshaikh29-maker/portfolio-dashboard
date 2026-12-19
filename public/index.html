@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c1c1a" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Portfolio">
+  <title>My portfolio</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="pf">
+  <header id="top">
+    <div class="pf-head">
+      <h1 class="pf-title">My portfolio</h1>
+      <button type="button" class="pf-refresh" id="refresh">Refresh</button>
+    </div>
+    <p class="pf-lede" id="takeaway">Loading your sheet…</p>
+    <p class="pf-status" id="status" role="status"></p>
+  </header>
+
+  <section class="pf-kpis" id="kpis">
+    <div class="pf-card">
+      <p class="pf-label">Portfolio value</p>
+      <div class="pf-big skel" id="k-value">—</div>
+      <div class="pf-sub" id="k-value-sub">Across all your accounts</div>
+    </div>
+    <div class="pf-card">
+      <p class="pf-label">Unrealised gain</p>
+      <div class="pf-big skel" id="k-gain">—</div>
+      <div class="pf-sub"><span id="k-gainpct">—</span> on what you hold now</div>
+    </div>
+    <div class="pf-card" id="card-realised">
+      <p class="pf-label">Realised gains</p>
+      <div class="pf-big skel" id="k-realised">—</div>
+      <div class="pf-sub">From your Realised tab</div>
+    </div>
+    <div class="pf-card" id="card-divs">
+      <p class="pf-label">Dividends received</p>
+      <div class="pf-big skel" id="k-divs">—</div>
+      <div class="pf-sub">From your Dividends tab</div>
+    </div>
+  </section>
+
+  <section class="pf-card">
+    <h2 class="pf-h2">Value by holding</h2>
+    <p class="pf-note">Current value in pounds, with gain or loss against what you paid.</p>
+    <div class="pf-chart skel" id="bars"></div>
+  </section>
+
+  <section class="pf-card">
+    <h2 class="pf-h2">Where your money is</h2>
+    <p class="pf-note">Share of total portfolio value.</p>
+    <div class="pf-alloc">
+      <div><h3>By asset type</h3><div class="pf-bars skel" id="alloc-type"></div></div>
+      <div><h3>By region</h3><div class="pf-bars skel" id="alloc-region"></div></div>
+      <div><h3>By sector</h3><div class="pf-bars skel" id="alloc-sector"></div></div>
+      <div><h3>By account</h3><div class="pf-bars skel" id="alloc-account"></div></div>
+    </div>
+  </section>
+
+  <section class="pf-card">
+    <h2 class="pf-h2">Holdings</h2>
+    <p class="pf-note" id="holdings-note">Select a column to sort.</p>
+    <div class="pf-tablewrap">
+      <table class="pf-table" id="holdings-table">
+        <thead><tr>
+          <th class="pf-l" data-sort="ticker"><button type="button">Holding</button></th>
+          <th class="pf-l" data-sort="account"><button type="button">Account</button></th>
+          <th data-sort="units"><button type="button">Units</button></th>
+          <th data-sort="priceGBP"><button type="button">Price (£)</button></th>
+          <th data-sort="value" aria-sort="descending"><button type="button">Value (£)</button></th>
+          <th data-sort="cost"><button type="button">Cost (£)</button></th>
+          <th data-sort="gain"><button type="button">Gain (£)</button></th>
+          <th data-sort="gainPct"><button type="button">Gain %</button></th>
+          <th data-sort="weight"><button type="button">Weight</button></th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <div class="pf-two">
+    <section class="pf-card" id="sec-divs">
+      <h2 class="pf-h2">Dividends by month</h2>
+      <p class="pf-note">Payouts in pounds, after withholding tax.</p>
+      <div class="pf-chart skel" id="divs"></div>
+    </section>
+    <section class="pf-card" id="sec-realised">
+      <h2 class="pf-h2">Realised gains by holding</h2>
+      <p class="pf-note">Positions you have sold, after fees.</p>
+      <div class="pf-tablewrap">
+        <table class="pf-table">
+          <thead><tr><th class="pf-l">Holding</th><th>Gain (£)</th></tr></thead>
+          <tbody id="realised-rows"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <details class="pf-details">
+    <summary>How these numbers are worked out</summary>
+    <ul>
+      <li>Units and cost come from your Portfolio prices sheet in Google Drive. Edit a row there when you buy or sell, and this page follows the next time you open or refresh it.</li>
+      <li>Share and ETF prices come from Google Finance in that sheet. Some exchanges are delayed by up to 20 minutes.</li>
+      <li id="gold-note">Gold is priced per gram in pounds. Glint's own figure will differ slightly because of its buy and sell spread.</li>
+      <li>Cost is the average cost of what you still hold, including FX and stamp duty fees.</li>
+      <li>Realised gains and dividends come from the Realised and Dividends tabs in the sheet, and cover Trading 212 only.</li>
+    </ul>
+  </details>
+</main>
+<script src="vendor/d3.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

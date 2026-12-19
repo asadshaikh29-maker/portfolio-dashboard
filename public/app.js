@@ -18,6 +18,8 @@
 
   let state = null;
   let sort = { key: 'value', dir: -1 };
+  let range = 0; // months shown in the history chart; 0 = all
+  const hidden = new Set(); // series switched off in the history legend
 
   function setStatus(text, isError) {
     const s = $('status');
@@ -72,7 +74,7 @@
     $('holdings-note').textContent = 'Prices from Google Finance via your sheet' + (meta.goldSource ? ', gold from ' + meta.goldSource : '') + '. Select a column to sort.';
     if (meta.goldSource) $('gold-note').textContent = 'Gold is priced per gram in pounds from ' + meta.goldSource + '. Glint’s own figure will differ slightly because of its buy and sell spread.';
 
-    drawBars(); drawAlloc(); drawRows(); drawDivs(); drawRealised();
+    drawHistory(); drawBars(); drawAlloc(); drawLisa(); drawRows(); drawDivs(); drawRealised();
   }
 
   function renderTakeaway(s) {
@@ -90,7 +92,10 @@
       show(lines, x, y) {
         tip.replaceChildren(...lines.map(([a, b], i) => {
           const div = el('div');
-          if (i === 0) div.append(el('b', null, a)); else div.append(el('span', null, a + ' '), document.createTextNode(b));
+          if (i === 0) { div.append(el('b', null, a)); return div; }
+          const c = lines[i][2];
+          if (c) { const sw = el('i'); sw.style.background = c; div.append(sw); }
+          div.append(el('span', null, a + ' '), document.createTextNode(b));
           return div;
         }));
         tip.hidden = false;
@@ -100,6 +105,161 @@
       },
       hide() { tip.hidden = true; },
     };
+  }
+
+  // ---- value over time ----
+  const parseDay = (k) => new Date(k + 'T00:00:00Z');
+  const fmtDay = d3.utcFormat('%-d %b %Y');
+
+  function historySeries() {
+    const h = state.history || { accounts: [], points: [] };
+    const c = colors();
+    const series = [{ key: '__total', name: 'Total', color: 'var(--total)', width: 2.5, get: (p) => p.total }];
+    h.accounts.forEach((a, i) => series.push({ key: a, name: a, color: c[i % c.length], width: 2, get: (p) => p.byAccount[a] }));
+    let points = h.points;
+    if (range && points.length) {
+      const end = parseDay(points[points.length - 1].date);
+      const start = d3.utcMonth.offset(end, -range);
+      points = points.filter((p) => parseDay(p.date) >= start);
+    }
+    return { series, points };
+  }
+
+  function drawHistoryLegend(series) {
+    $('history-legend').replaceChildren(...series.map((s) => {
+      const b = el('button');
+      b.type = 'button';
+      b.setAttribute('aria-pressed', String(!hidden.has(s.key)));
+      const sw = el('i'); sw.style.background = s.color;
+      b.append(sw, document.createTextNode(s.name));
+      b.addEventListener('click', () => { hidden.has(s.key) ? hidden.delete(s.key) : hidden.add(s.key); drawHistory(); });
+      return b;
+    }));
+  }
+
+  function drawHistory() {
+    const box = $('history');
+    box.replaceChildren();
+    const { series, points } = historySeries();
+    drawHistoryLegend(series);
+    drawHistoryTable(series, points);
+    const shown = series.filter((s) => !hidden.has(s.key));
+    const all = (state.history || {}).points || [];
+    $('history-note').textContent = all.length <= 1
+      ? 'Your whole portfolio and each account, in pounds. The history starts building today: a point is saved every evening.'
+      : 'Your whole portfolio and each account, in pounds. Saved daily since ' + fmtDay(parseDay(all[0].date)) + '; the last point is live.';
+    if (!points.length) { box.append(el('div', 'pf-empty', 'No history yet.')); return; }
+
+    const W = box.clientWidth || 700, H = 300, m = { t: 12, r: 12, b: 26, l: 8 };
+    const svg = d3.select(box).append('svg').attr('height', H).attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img')
+      .attr('aria-label', 'Line chart of portfolio value over time, total and by account');
+    const maxV = d3.max(points, (p) => d3.max(shown, (s) => s.get(p) || 0)) || 1;
+    const y = d3.scaleLinear().domain([0, maxV]).nice().range([H - m.b, m.t]);
+    const yAxis = svg.append('g').call(d3.axisLeft(y).ticks(5).tickFormat((v) => '£' + d3.format('~s')(v)).tickSize(0));
+    let yl = 0; yAxis.selectAll('text').each(function () { yl = Math.max(yl, this.getComputedTextLength()); });
+    m.l = yl + 10; yAxis.attr('transform', `translate(${m.l - 6},0)`); yAxis.select('.domain').remove();
+
+    // Room on the right for end labels.
+    const probe = svg.append('text').attr('class', 'pf-endlbl').text(shown.map((s) => s.name).reduce((a, b) => (b.length > a.length ? b : a), ''));
+    const endW = shown.length ? probe.node().getComputedTextLength() + 14 : 0; probe.remove();
+    const narrow = W < 520;
+    if (!narrow) m.r = Math.max(m.r, endW);
+
+    const dates = points.map((p) => parseDay(p.date));
+    const single = points.length === 1;
+    const x = single
+      ? d3.scaleUtc().domain([d3.utcDay.offset(dates[0], -1), d3.utcDay.offset(dates[0], 1)]).range([m.l, W - m.r])
+      : d3.scaleUtc().domain(d3.extent(dates)).range([m.l, W - m.r]);
+
+    svg.append('g').selectAll('line').data(y.ticks(5)).join('line').attr('x1', m.l).attr('x2', W - m.r).attr('y1', y).attr('y2', y).style('stroke', 'var(--grid)');
+    const xa = svg.append('g').attr('transform', `translate(0,${H - m.b})`)
+      .call(single ? d3.axisBottom(x).tickValues([dates[0]]).tickSize(0).tickFormat(d3.utcFormat('%-d %b %Y')) : d3.axisBottom(x).ticks(Math.max(2, Math.floor((W - m.l - m.r) / 90))).tickSize(0));
+    xa.select('.domain').style('stroke', 'var(--line)'); xa.selectAll('text').attr('dy', '1.2em');
+
+    const line = (s) => d3.line().x((p) => x(parseDay(p.date))).y((p) => y(s.get(p) || 0)).curve(d3.curveMonotoneX);
+    // Accounts first, total last so it sits on top.
+    const order = [...shown.filter((s) => s.key !== '__total'), ...shown.filter((s) => s.key === '__total')];
+    order.forEach((s) => {
+      if (single) {
+        svg.append('circle').attr('cx', x(dates[0])).attr('cy', y(s.get(points[0]) || 0)).attr('r', 5).style('fill', s.color).style('stroke', 'var(--panel)').style('stroke-width', 2);
+      } else {
+        svg.append('path').datum(points).attr('d', line(s)).style('fill', 'none').style('stroke', s.color).style('stroke-width', s.width).style('stroke-linejoin', 'round').style('stroke-linecap', 'round');
+      }
+    });
+
+    // End labels, nudged apart so they never overlap.
+    if (!narrow) {
+      const last = points[points.length - 1];
+      const labels = shown.map((s) => ({ s, y: y(s.get(last) || 0) })).sort((a, b) => a.y - b.y);
+      for (let i = 1; i < labels.length; i++) labels[i].y = Math.max(labels[i].y, labels[i - 1].y + 15);
+      const over = labels.length ? labels[labels.length - 1].y - (H - m.b) : 0;
+      if (over > 0) labels.forEach((l) => { l.y -= over; });
+      svg.append('g').selectAll('text').data(labels).join('text').attr('class', 'pf-lbl pf-endlbl')
+        .attr('x', x(parseDay(last.date)) + 8).attr('y', (l) => l.y + 4).text((l) => l.s.name);
+    }
+
+    // Crosshair and tooltip.
+    const tip = tipFor(box);
+    const cross = svg.append('line').attr('y1', m.t).attr('y2', H - m.b).style('stroke', 'var(--muted)').style('stroke-dasharray', '3 3').style('display', 'none');
+    const dots = svg.append('g').style('display', 'none');
+    const bis = d3.bisector((p) => parseDay(p.date)).center;
+    svg.append('rect').attr('x', m.l).attr('y', 0).attr('width', Math.max(1, W - m.l - m.r)).attr('height', H).style('fill', 'transparent')
+      .on('pointermove', (ev) => {
+        const [mx] = d3.pointer(ev);
+        const p = points[bis(points, x.invert(mx))];
+        const px = x(parseDay(p.date));
+        cross.attr('x1', px).attr('x2', px).style('display', null);
+        dots.style('display', null).selectAll('circle').data(order).join('circle').attr('cx', px).attr('cy', (s) => y(s.get(p) || 0)).attr('r', 4.5)
+          .style('fill', (s) => s.color).style('stroke', 'var(--panel)').style('stroke-width', 2);
+        const [bx, by] = d3.pointer(ev, box);
+        tip.show([[fmtDay(parseDay(p.date))], ...shown.map((s) => [s.name, fmtGBP(s.get(p)), s.color])], bx, by);
+      })
+      .on('pointerleave', () => { cross.style('display', 'none'); dots.style('display', 'none'); tip.hide(); });
+  }
+
+  function drawHistoryTable(series, points) {
+    const t = $('history-table');
+    const head = el('tr');
+    head.append(el('th', 'pf-l', 'Date'), ...series.map((s) => el('th', null, s.name)));
+    const thead = el('thead'); thead.append(head);
+    const tbody = el('tbody');
+    [...points].reverse().forEach((p) => {
+      const tr = el('tr');
+      tr.append(el('td', 'pf-l', fmtDay(parseDay(p.date))), ...series.map((s) => el('td', null, fmtGBP(s.get(p)))));
+      tbody.append(tr);
+    });
+    t.replaceChildren(thead, tbody);
+  }
+
+  // ---- Lifetime ISA bonus ----
+  function drawLisa() {
+    const l = state.lisa;
+    $('sec-lisa').hidden = !l;
+    if (!l) return;
+    $('l-bonus').textContent = fmtGBP(l.bonus);
+    $('l-paid').textContent = fmtGBP(l.paidIn);
+    $('l-growth').textContent = fmtSignedGBP(l.growth); tone($('l-growth'), l.growth);
+    $('l-value').textContent = fmtGBP(l.value);
+    const est = l.source === 'estimate';
+    $('lisa-note').textContent = 'What’s in your ' + l.account + ', split into what you paid in, the 25% bonus the government added, and investment growth.'
+      + (est ? ' The bonus is estimated as one fifth of what you put in. Add a LISA tab with a Bonus column to your sheet for exact figures.' : ' Bonus figures come from the LISA tab in your sheet.');
+    const c = colors();
+    const parts = [
+      { name: 'You paid in', v: l.paidIn, color: c[0] },
+      { name: 'Government bonus', v: l.bonus, color: c[3] },
+      { name: 'Growth', v: Math.max(0, l.growth || 0), color: c[2] },
+    ];
+    const tot = parts.reduce((s, p) => s + Math.max(0, p.v || 0), 0) || 1;
+    const bar = $('lisa-bar');
+    bar.setAttribute('aria-label', parts.map((p) => p.name + ' ' + fmtGBP0(p.v)).join(', '));
+    bar.replaceChildren(...parts.filter((p) => p.v > 0).map((p) => {
+      const d = el('div'); d.style.width = ((p.v / tot) * 100).toFixed(2) + '%'; d.style.background = p.color; d.title = p.name + ': ' + fmtGBP(p.v); return d;
+    }));
+    $('lisa-legend').replaceChildren(...parts.map((p) => {
+      const k = el('span', 'pf-key'); const sw = el('i', 'pf-sq'); sw.style.background = p.color;
+      k.append(sw, document.createTextNode(p.name + ' ' + fmtW(p.v / tot))); return k;
+    }));
+    if ((l.growth || 0) < 0) $('lisa-legend').append(el('span', 'pf-key', 'Investments are down ' + fmtGBP0(-l.growth) + ' on what went in.'));
   }
 
   function drawBars() {
@@ -212,9 +372,15 @@
   let lastW = window.innerWidth;
   window.addEventListener('resize', () => {
     if (!state || Math.abs(window.innerWidth - lastW) < 20) return;
-    lastW = window.innerWidth; drawBars(); drawDivs();
+    lastW = window.innerWidth; drawHistory(); drawBars(); drawDivs();
   });
-  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (state) render(); });
+  document.querySelectorAll('#ranges button').forEach((b) => {
+    b.addEventListener('click', () => {
+      range = Number(b.dataset.range);
+      document.querySelectorAll('#ranges button').forEach((o) => o.setAttribute('aria-pressed', String(o === b)));
+      if (state) drawHistory();
+    });
+  });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && state && Date.now() - new Date(state.updatedAt).getTime() > 5 * 60 * 1000) load();
   });

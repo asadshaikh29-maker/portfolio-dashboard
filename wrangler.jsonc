@@ -8,6 +8,8 @@
     "binding": "ASSETS",
     "run_worker_first": ["/api/*"]
   },
+  // Once a day, after the US close, save each account's value for the history chart.
+  "triggers": { "crons": ["30 21 * * *"] },
   "observability": { "enabled": true },
   // Settings such as SHEET_API_URL are added in the dashboard and kept on deploy.
   "keep_vars": true

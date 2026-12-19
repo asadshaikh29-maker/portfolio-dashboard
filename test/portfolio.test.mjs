@@ -143,3 +143,66 @@ test('endpoint: TEAM_DOMAIN without POLICY_AUD still checks team signature and e
   res = await onRequestGet({ request: new Request('https://x/api/portfolio', { headers: { 'Cf-Access-Jwt-Assertion': ok } }), env: { ...e2, ALLOWED_EMAILS: '' } }, fakeFetch(jwk, []));
   assert.equal(res.status, 401);
 });
+
+// ---- history and Lifetime ISA ----
+import { buildHistory, buildLisa, snapshotRows } from '../lib/portfolio.js';
+import { recordSnapshot } from '../lib/api.js';
+
+test('history: carries an account forward on dates it is missing, and adds today live', () => {
+  const grid = [
+    ['Date', 'Account', 'Value', 'Cost'],
+    ['2026-01-01', 'A', 100, 90], ['2026-01-01', 'B', 50, 50],
+    ['2026-01-02', 'A', 110, 90],
+    ['2026-01-03T00:00:00', 'B', 60, 50],
+    ['not a date', 'A', 1, 1], ['2026-01-04', 'A', '#N/A', 1],
+  ];
+  const h = buildHistory(grid, [{ account: 'A', value: 120 }, { account: 'C', value: 5 }], '2026-01-05');
+  assert.deepEqual(h.points.map((p) => p.date), ['2026-01-01', '2026-01-02', '2026-01-03', '2026-01-05']);
+  assert.deepEqual(h.points.map((p) => p.total), [150, 160, 170, 185]);
+  assert.equal(h.points[1].byAccount.B, 50);
+  assert.equal(h.points[0].byAccount.C, 0);
+  assert.deepEqual(h.accounts, ['A', 'B', 'C']);
+});
+
+test('history: works with no History tab', () => {
+  const p = buildPortfolio({ Untitled: tabs.Holdings }, { goldGbpPerGram: 100, today: '2026-02-01' });
+  assert.equal(p.history.points.length, 1);
+  close(p.history.points[0].total, p.summary.value);
+});
+
+test('snapshot rows leave out an account with a missing price', () => {
+  const p = buildPortfolio(tabs, { today: '2026-02-01' }); // gold has no price
+  const rows = snapshotRows(p.holdings);
+  assert.ok(!rows.some((r) => r.account === 'Vault'));
+  assert.ok(rows.some((r) => r.account === 'Broker A'));
+});
+
+test('lisa: estimates the bonus as a fifth of cost, or uses a LISA tab', () => {
+  const p = buildPortfolio(tabs, { goldGbpPerGram: 100 });
+  const l = p.lisa;
+  assert.equal(l.account, 'Lifetime ISA');
+  close(l.cost, 520); close(l.bonus, 104); close(l.paidIn, 416); close(l.growth, 371.5 - 520);
+  assert.equal(l.source, 'estimate');
+  const l2 = buildLisa(p.holdings, [['Date', 'Paid in', 'Bonus'], ['2025-01-01', 400, 100], ['2025-02-01', 16, 4]]);
+  close(l2.bonus, 104); close(l2.paidIn, 416);
+  assert.equal(l2.source, 'sheet');
+  assert.equal(buildLisa(p.holdings.filter((h) => h.account !== 'Lifetime ISA'), null), null);
+});
+
+test('recordSnapshot sends today\'s per-account values to the sheet', async () => {
+  const calls = [];
+  const f = async (url) => {
+    calls.push(String(url));
+    const u = new URL(url);
+    if (u.searchParams.get('action') === 'snapshot') return Response.json({ saved: JSON.parse(u.searchParams.get('rows')).length });
+    if (String(url).startsWith(env.SHEET_API_URL)) return Response.json({ updatedAt: 'x', tabs });
+    if (String(url).startsWith('https://xaus.com/')) return Response.json({ xau: { price: 100, currency: 'GBP', unit: 'gram' } });
+    return new Response('nope', { status: 404 });
+  };
+  const r = await recordSnapshot(env, f);
+  assert.equal(r.saved, 3);
+  assert.match(r.date, /^\d{4}-\d{2}-\d{2}$/);
+  const u = new URL(calls.find((c) => c.includes('action=snapshot')));
+  assert.equal(u.searchParams.get('token'), 'secret');
+  assert.ok(JSON.parse(u.searchParams.get('rows')).some((x) => x.account === 'Vault' && x.value === 1000));
+});

@@ -4,14 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
-  <meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#1c1c1a" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#0e111a">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Portfolio">
   <title>My portfolio</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="fonts/manrope.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -48,6 +48,28 @@
     </div>
   </section>
 
+  <section class="pf-card" id="sec-history">
+    <div class="pf-cardhead">
+      <div>
+        <h2 class="pf-h2">Value over time</h2>
+        <p class="pf-note" id="history-note">Your whole portfolio and each account, in pounds.</p>
+      </div>
+      <div class="pf-seg" id="ranges" role="group" aria-label="Time range">
+        <button type="button" data-range="1">1M</button>
+        <button type="button" data-range="3">3M</button>
+        <button type="button" data-range="6">6M</button>
+        <button type="button" data-range="12">1Y</button>
+        <button type="button" data-range="0" aria-pressed="true">All</button>
+      </div>
+    </div>
+    <div class="pf-legend" id="history-legend"></div>
+    <div class="pf-chart skel" id="history"></div>
+    <details class="pf-details pf-tabletoggle">
+      <summary>Show as a table</summary>
+      <div class="pf-tablewrap"><table class="pf-table" id="history-table"></table></div>
+    </details>
+  </section>
+
   <section class="pf-card">
     <h2 class="pf-h2">Value by holding</h2>
     <p class="pf-note">Current value in pounds, with gain or loss against what you paid.</p>
@@ -62,6 +84,21 @@
       <div><h3>By region</h3><div class="pf-bars skel" id="alloc-region"></div></div>
       <div><h3>By sector</h3><div class="pf-bars skel" id="alloc-sector"></div></div>
       <div><h3>By account</h3><div class="pf-bars skel" id="alloc-account"></div></div>
+    </div>
+  </section>
+
+  <section class="pf-card" id="sec-lisa" hidden>
+    <h2 class="pf-h2">Lifetime ISA: the government bonus</h2>
+    <p class="pf-note" id="lisa-note">What's in your Lifetime ISA, split into what you paid in, the 25% bonus the government added, and investment growth.</p>
+    <div class="pf-lisa">
+      <div class="pf-lisa-figs">
+        <div><p class="pf-label">Government bonus</p><div class="pf-big" id="l-bonus">—</div></div>
+        <div><p class="pf-label">You paid in</p><div class="pf-mid" id="l-paid">—</div></div>
+        <div><p class="pf-label">Investment growth</p><div class="pf-mid" id="l-growth">—</div></div>
+        <div><p class="pf-label">Lifetime ISA value</p><div class="pf-mid" id="l-value">—</div></div>
+      </div>
+      <div class="pf-lisa-bar" id="lisa-bar" role="img"></div>
+      <div class="pf-legend" id="lisa-legend"></div>
     </div>
   </section>
 
@@ -111,6 +148,8 @@
       <li>Share and ETF prices come from Google Finance in that sheet. Some exchanges are delayed by up to 20 minutes.</li>
       <li id="gold-note">Gold is priced per gram in pounds. Glint's own figure will differ slightly because of its buy and sell spread.</li>
       <li>Cost is the average cost of what you still hold, including FX and stamp duty fees.</li>
+      <li>The value-over-time chart is saved once a day, at 9:30 pm UK time, in a History tab in your sheet. Today's line point is live.</li>
+      <li id="lisa-how">The Lifetime ISA bonus is estimated as one fifth of what you put in (the government adds 25% to each payment), unless your sheet has a LISA tab with a Bonus column.</li>
       <li>Realised gains and dividends come from the Realised and Dividends tabs in the sheet, and cover Trading 212 only.</li>
     </ul>
   </details>

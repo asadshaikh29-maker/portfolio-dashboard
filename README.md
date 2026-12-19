@@ -34,6 +34,17 @@ Browser ──(Cloudflare Access login)──► Cloudflare Worker (src/worker.j
 | `Categories` (optional) | Ticker, Type, Region, Sector | Allocation breakdowns |
 | `Dividends` (optional) | Date, Ticker, Name, Amount | Dividends chart and total |
 | `Realised` (optional) | Ticker, Name, Gain | Realised gains table and total |
+| `History` (made automatically) | Date, Account, Value, Cost | Value-over-time chart. The Worker's daily cron saves one row per account. |
+| `LISA` (optional) | Date, Paid in, Bonus | Exact Lifetime ISA bonus. Without it the bonus is estimated as a fifth of the account's cost. |
+
+## Daily history
+
+`wrangler.jsonc` sets a cron trigger (21:30 UTC daily). The Worker values each account
+and calls the Apps Script with `action=snapshot`, which writes that day's rows to the
+`History` tab (creating it the first time, and replacing the day's rows if run twice).
+After changing `apps-script/Code.gs`, paste it into the sheet's Apps Script and publish a
+new version of the existing deployment (Deploy → Manage deployments → Edit → New version),
+so the web app URL stays the same.
 
 ## Cloudflare settings
 

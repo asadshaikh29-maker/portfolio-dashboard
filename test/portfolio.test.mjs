@@ -51,11 +51,13 @@ test('works with only the holdings tab', () => {
 
 // ---- endpoint with a real signed Access token ----
 const b64url = (buf) => Buffer.from(buf).toString('base64url');
+let kidN = 0;
 async function setupAccess() {
+  const kid = 'k' + (++kidN);
   const kp = await crypto.subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
-  const jwk = { ...(await crypto.subtle.exportKey('jwk', kp.publicKey)), kid: 'k1' };
+  const jwk = { ...(await crypto.subtle.exportKey('jwk', kp.publicKey)), kid };
   const sign = async (payload) => {
-    const h = b64url(JSON.stringify({ alg: 'RS256', kid: 'k1', typ: 'JWT' }));
+    const h = b64url(JSON.stringify({ alg: 'RS256', kid, typ: 'JWT' }));
     const p = b64url(JSON.stringify(payload));
     const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', kp.privateKey, new TextEncoder().encode(`${h}.${p}`));
     return `${h}.${p}.${b64url(sig)}`;

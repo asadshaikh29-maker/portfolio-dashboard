@@ -1,6 +1,6 @@
 {
   // The name must match the Worker's name in the Cloudflare dashboard.
-  "name": "portfolio-dashboard-12-26-x7-m-buddy-29",
+  "name": "portfolio-dashboard",
   "main": "src/worker.js",
   "compatibility_date": "2025-12-01",
   "assets": {

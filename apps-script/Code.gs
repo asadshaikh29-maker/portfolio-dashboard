@@ -32,6 +32,7 @@ function doGet(e) {
   if (!token || !given || given !== token) {
     return json_({ error: 'unauthorised' });
   }
+  if (e.parameter.action === 'snapshot') return json_(saveSnapshot_(e.parameter.date, e.parameter.rows));
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const tz = ss.getSpreadsheetTimeZone();
   const tabs = {};
@@ -51,6 +52,47 @@ function doGet(e) {
     });
   });
   return json_({ updatedAt: new Date().toISOString(), tabs: tabs });
+}
+
+/**
+ * Saves one day's value per account in the History tab (made if missing).
+ * The website's server calls this once a day. A second call for the same day
+ * replaces that day's figures rather than adding a duplicate.
+ */
+function saveSnapshot_(date, rowsJson) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || '')) return { error: 'bad date' };
+  let rows;
+  try { rows = JSON.parse(rowsJson); } catch (err) { return { error: 'bad rows' }; }
+  if (!Array.isArray(rows) || !rows.length) return { error: 'no rows' };
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let sheet = ss.getSheetByName('History');
+    if (!sheet) {
+      sheet = ss.insertSheet('History');
+      sheet.appendRow(['Date', 'Account', 'Value', 'Cost']);
+      sheet.getRange('A:A').setNumberFormat('@'); // keep dates as plain text
+    }
+    const values = sheet.getDataRange().getDisplayValues();
+    let saved = 0;
+    rows.forEach(function (r) {
+      const account = String(r.account || '').trim();
+      const value = Number(r.value), cost = Number(r.cost);
+      if (!account || !isFinite(value)) return;
+      const line = [date, account, value, isFinite(cost) ? cost : ''];
+      let at = -1;
+      for (let i = 1; i < values.length; i++) {
+        if (values[i][0] === date && values[i][1] === account) { at = i; break; }
+      }
+      if (at >= 0) sheet.getRange(at + 1, 1, 1, 4).setValues([line]);
+      else { sheet.appendRow(line); values.push(line.map(String)); }
+      saved++;
+    });
+    return { saved: saved };
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 function json_(obj) {

@@ -32,8 +32,13 @@
     setStatus(state ? 'Refreshing…' : 'Loading your sheet…');
     try {
       const res = await fetch('api/portfolio', { credentials: 'same-origin', cache: 'no-store' });
-      if (res.status === 401 || res.redirected) { setStatus('Your sign-in has expired. Reload the page to sign in again.', true); return; }
       const body = await res.json().catch(() => ({ error: 'The server sent an unreadable answer.' }));
+      if (res.status === 401 || res.redirected) {
+        unskel();
+        if (!state) $('takeaway').textContent = 'No data yet.';
+        setStatus('Not signed in, so your figures stay hidden. If this page didn’t ask you to sign in, Cloudflare Access isn’t switched on for this address yet. (' + (body.detail || 'no sign-in') + ')', true);
+        return;
+      }
       if (!res.ok || body.error) throw new Error(body.error + (body.detail ? ' ' + body.detail : ''));
       state = body;
       render();

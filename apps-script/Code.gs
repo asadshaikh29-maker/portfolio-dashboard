@@ -33,6 +33,7 @@ function doGet(e) {
     return json_({ error: 'unauthorised' });
   }
   const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const tz = ss.getSpreadsheetTimeZone();
   const tabs = {};
   ss.getSheets().forEach(function (sheet) {
     const range = sheet.getDataRange();
@@ -41,7 +42,8 @@ function doGet(e) {
     // Formula errors such as #N/A come back as their text, so the site can spot them.
     tabs[sheet.getName()] = values.map(function (row, r) {
       return row.map(function (v, c) {
-        if (v instanceof Date) return Utilities.formatDate(v, 'UTC', "yyyy-MM-dd'T'HH:mm:ss'Z'");
+        // Dates are written in the sheet's own time zone, so a date stays on the same day.
+        if (v instanceof Date) return Utilities.formatDate(v, tz, "yyyy-MM-dd'T'HH:mm:ss");
         const s = shown[r][c];
         if (typeof s === 'string' && s.charAt(0) === '#') return s;
         return v;

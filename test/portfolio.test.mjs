@@ -127,3 +127,17 @@ test('endpoint: Worker-level Access (ctx.access) with allow-list', async () => {
   res = await onRequestGet({ request: new Request('https://x/api/portfolio'), env: { ...base, ALLOWED_EMAILS: '' }, ctx: mk('me@example.com') }, fakeFetch({}, []));
   assert.equal(res.status, 401);
 });
+
+test('endpoint: TEAM_DOMAIN without POLICY_AUD still checks team signature and email', async () => {
+  const { jwk, sign } = await setupAccess();
+  const now = Math.floor(Date.now() / 1000);
+  const e2 = { ...env, POLICY_AUD: '' };
+  const ok = await sign({ iss: 'https://team.cloudflareaccess.com', aud: ['anything'], email: 'me@example.com', exp: now + 600 });
+  let res = await onRequestGet({ request: new Request('https://x/api/portfolio', { headers: { 'Cf-Access-Jwt-Assertion': ok } }), env: e2 }, fakeFetch(jwk, []));
+  assert.equal(res.status, 200);
+  const bad = await sign({ iss: 'https://team.cloudflareaccess.com', aud: ['anything'], email: 'x@example.com', exp: now + 600 });
+  res = await onRequestGet({ request: new Request('https://x/api/portfolio', { headers: { 'Cf-Access-Jwt-Assertion': bad } }), env: e2 }, fakeFetch(jwk, []));
+  assert.equal(res.status, 401);
+  res = await onRequestGet({ request: new Request('https://x/api/portfolio', { headers: { 'Cf-Access-Jwt-Assertion': ok } }), env: { ...e2, ALLOWED_EMAILS: '' } }, fakeFetch(jwk, []));
+  assert.equal(res.status, 401);
+});

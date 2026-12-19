@@ -36,7 +36,7 @@
       if (res.status === 401 || res.redirected) {
         unskel();
         if (!state) $('takeaway').textContent = 'No data yet.';
-        setStatus('Not signed in, so your figures stay hidden. If this page didn’t ask you to sign in, Cloudflare Access isn’t switched on for this address yet. (' + (body.detail || 'no sign-in') + ')', true);
+        setStatus('Your figures are hidden until the sign-in check passes: ' + (body.detail || 'no sign-in found.'), true);
         return;
       }
       if (!res.ok || body.error) throw new Error(body.error + (body.detail ? ' ' + body.detail : ''));
